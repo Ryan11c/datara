@@ -1,21 +1,24 @@
-#include "query.h"
+#include "datara/query.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cctype>
+#include <chrono>
+#include <cstddef>
 #include <exception>
+#include <iterator>
 #include <stdexcept>
 #include <thread>
 #include <unordered_map>
 
+namespace datara {
+
 namespace {
 std::string trim(const std::string& input) {
-    const auto first = std::find_if_not(input.begin(), input.end(), [](unsigned char ch) {
-        return std::isspace(ch);
-    });
+    const auto first = std::find_if_not(input.begin(), input.end(),
+                                        [](unsigned char ch) { return std::isspace(ch); });
     const auto last = std::find_if_not(input.rbegin(), input.rend(), [](unsigned char ch) {
-        return std::isspace(ch);
-    }).base();
+                          return std::isspace(ch);
+                      }).base();
 
     return first >= last ? "" : std::string(first, last);
 }
@@ -81,15 +84,13 @@ bool matchesAll(const LogRecord& record, const std::vector<Condition>& condition
 
 std::vector<int> intersectSorted(const std::vector<int>& left, const std::vector<int>& right) {
     std::vector<int> output;
-    std::set_intersection(left.begin(), left.end(), right.begin(), right.end(), std::back_inserter(output));
+    std::set_intersection(left.begin(), left.end(), right.begin(), right.end(),
+                          std::back_inserter(output));
     return output;
 }
 
-QueryResult materializeResult(
-    const std::vector<LogRecord>& matches,
-    const QueryOptions& options,
-    long long tookMs
-) {
+QueryResult materializeResult(const std::vector<LogRecord>& matches, const QueryOptions& options,
+                              long long tookMs) {
     QueryResult result;
     result.total = matches.size();
     result.page = std::max(1, options.page);
@@ -239,11 +240,13 @@ QueryResult materializeResult(
     }
 
     const size_t end = std::min(matches.size(), start + static_cast<size_t>(result.limit));
-    result.records.assign(matches.begin() + start, matches.begin() + end);
+    result.records.assign(matches.begin() + static_cast<std::ptrdiff_t>(start),
+                          matches.begin() + static_cast<std::ptrdiff_t>(end));
     return result;
 }
 
-std::vector<int> indexedIdsForCondition(const LogIndex& index, const Condition& condition, bool& canUseIndex) {
+std::vector<int> indexedIdsForCondition(const LogIndex& index, const Condition& condition,
+                                        bool& canUseIndex) {
     canUseIndex = true;
     if (condition.field == "service" && condition.op == Operator::Equals) {
         return index.serviceEquals(condition.value);
@@ -267,7 +270,7 @@ std::vector<int> indexedIdsForCondition(const LogIndex& index, const Condition& 
     canUseIndex = false;
     return {};
 }
-}
+}  // namespace
 
 std::vector<Condition> parseQuery(const std::string& query) {
     if (trim(query).empty()) {
@@ -307,7 +310,8 @@ std::vector<Condition> parseQuery(const std::string& query) {
     return conditions;
 }
 
-QueryResult executeNaive(const LogStorage& storage, const std::vector<Condition>& conditions, const QueryOptions& options) {
+QueryResult executeNaive(const LogStorage& storage, const std::vector<Condition>& conditions,
+                         const QueryOptions& options) {
     const auto started = std::chrono::steady_clock::now();
     std::vector<LogRecord> matches;
 
@@ -318,10 +322,13 @@ QueryResult executeNaive(const LogStorage& storage, const std::vector<Condition>
     }
 
     const auto ended = std::chrono::steady_clock::now();
-    return materializeResult(matches, options, std::chrono::duration_cast<std::chrono::milliseconds>(ended - started).count());
+    return materializeResult(
+        matches, options,
+        std::chrono::duration_cast<std::chrono::milliseconds>(ended - started).count());
 }
 
-QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index, const std::vector<Condition>& conditions, const QueryOptions& options) {
+QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index,
+                           const std::vector<Condition>& conditions, const QueryOptions& options) {
     const auto started = std::chrono::steady_clock::now();
     std::vector<std::vector<int>> indexedCandidates;
 
@@ -372,9 +379,8 @@ QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index, con
         return executeNaive(storage, conditions, options);
     }
 
-    std::sort(indexedCandidates.begin(), indexedCandidates.end(), [](const auto& left, const auto& right) {
-        return left.size() < right.size();
-    });
+    std::sort(indexedCandidates.begin(), indexedCandidates.end(),
+              [](const auto& left, const auto& right) { return left.size() < right.size(); });
 
     std::vector<int> candidateIds = indexedCandidates.front();
     for (size_t i = 1; i < indexedCandidates.size(); ++i) {
@@ -390,5 +396,9 @@ QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index, con
     }
 
     const auto ended = std::chrono::steady_clock::now();
-    return materializeResult(matches, options, std::chrono::duration_cast<std::chrono::milliseconds>(ended - started).count());
+    return materializeResult(
+        matches, options,
+        std::chrono::duration_cast<std::chrono::milliseconds>(ended - started).count());
 }
+
+}  // namespace datara

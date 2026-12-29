@@ -1,6 +1,8 @@
-#include "storage.h"
+#include "datara/storage.h"
 
 #include <utility>
+
+namespace datara {
 
 void LogStorage::add(LogRecord record) {
     idToOffset_[record.id] = records_.size();
@@ -19,3 +21,5 @@ std::optional<LogRecord> LogStorage::byId(int id) const {
 
     return records_[found->second];
 }
+
+}  // namespace datara

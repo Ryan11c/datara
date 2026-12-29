@@ -2,6 +2,8 @@
 
 #include <string>
 
+namespace datara {
+
 struct LogRecord {
     int id = 0;
     long long ts = 0;
@@ -11,3 +13,5 @@ struct LogRecord {
     int latency = 0;
     std::string message;
 };
+
+}  // namespace datara

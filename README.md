@@ -1,207 +1,46 @@
-# Log & Observability Engine
+# Datara
 
-My custom high-performance C++ log query engine. The project focuses on indexing, multithreaded query execution, aggregations, pagination, and benchmark-driven performance over million-scale generated datasets.
+Datara started as a log query engine I wrote in C++. I'm now turning it into a flight recorder for vehicle data: something that takes in messages from a lot of sensors at once, writes them to disk without slowing anything down, and can recover the file if it crashes halfway through.
 
-## Stack
+The query engine works. The recorder is what I'm building next.
 
-- C++17
-- STL containers and algorithms
-- Multithreading with `std::thread`
-- Node.js REST API wrapper, optional
-- OpenAI Responses API for optional natural-language query translation
+## Running it
 
-## What It Does
+You'll need CMake 3.24 or newer, Ninja and a C++20 compiler. The first build downloads GoogleTest and Google Benchmark.
 
-- Parses structured JSON logs into C++ `LogRecord` structs
-- Stores logs in memory with fast ID lookup
-- Builds inverted indexes for string fields:
-  - `service`
-  - `level`
-- Builds numeric indexes for range filters:
-  - `latency`
-  - `ts`
-- Supports filters joined by `AND`
-- Supports:
-  - naive full-scan execution
-  - single-threaded indexed execution
-  - multithreaded indexed execution
-  - segmented indexed execution with timestamp-based segment pruning
-  - multithreaded indexed candidate lookup
-  - multithreaded aggregations
-  - pagination
-  - synthetic benchmark generation
-- Aggregations:
-  - `count`
-  - `count_by_service`
-  - `avg_latency_by_service`
-
-## Build
-
-From the project root:
-
-```powershell
-cd log-engine
-g++ -std=c++17 cpp/main.cpp cpp/parser.cpp cpp/storage.cpp cpp/index.cpp cpp/query.cpp -o cpp/log_engine.exe
+```sh
+cmake --preset release
+cmake --build --preset release
+./build/release/datara --file data/logs.json --query "service = auth AND latency > 100"
 ```
 
-## Query Examples
+You can filter on `service`, `level`, `status`, `latency` and `ts` with `=`, `>` and `<`, and join filters with `AND`. `service` and `level` only work with `=`.
 
-Optimized multithreaded indexed query:
+Other flags:
 
-```powershell
-.\cpp\log_engine.exe --file data\logs.json --query "service = auth AND latency > 100"
+- `--mode naive` scans every record, and `--mode indexed_single` uses the indexes on one thread. The default uses the indexes with threads.
+- `--aggregate` takes `count`, `count_by_service` or `avg_latency_by_service`.
+- `--page` and `--limit` page through the results.
+
+## Tests
+
+```sh
+ctest --preset release
 ```
 
-Naive full-scan baseline:
+There are also `debug`, `asan` and `tsan` presets. Configure and build them the same way. The last two run the tests with the address and thread sanitizers.
 
-```powershell
-.\cpp\log_engine.exe --file data\logs.json --query "service = auth AND latency > 100" --mode naive
+## Benchmarks
+
+```sh
+./build/release/benchmarks/datara_benchmarks
 ```
 
-Optimized single-threaded indexed query:
+Median times for `level = ERROR AND latency > 1190` on my Mac:
 
-```powershell
-.\cpp\log_engine.exe --file data\logs.json --query "service = auth AND latency > 100" --mode indexed_single
-```
+| Rows | Full scan | Indexed, one thread | Indexed, threaded |
+|---|---|---|---|
+| 100,000 | 309 µs | 14 µs | 39 µs |
+| 1,000,000 | 3,078 µs | 158 µs | 195 µs |
 
-Timestamp range:
-
-```powershell
-.\cpp\log_engine.exe --file data\logs.json --query "ts > 1713900002 AND ts < 1713900008"
-```
-
-Pagination:
-
-```powershell
-.\cpp\log_engine.exe --file data\logs.json --query "latency > 50" --page 1 --limit 3
-```
-
-Aggregation:
-
-```powershell
-.\cpp\log_engine.exe --file data\logs.json --query "level = ERROR" --aggregate count_by_service
-```
-
-## Benchmark
-
-Generate synthetic logs in memory and compare naive full scans against single-threaded and multithreaded indexed execution:
-
-```powershell
-.\cpp\log_engine.exe --benchmark --count 1000000
-```
-
-Run a larger benchmark:
-
-```powershell
-.\cpp\log_engine.exe --benchmark --count 10000000
-```
-
-Run a segment-pruning benchmark:
-
-```powershell
-.\cpp\log_engine.exe --benchmark --count 10000000 --segment-size 1000000 --query "ts > 1723800000 AND level = ERROR AND latency > 1190"
-```
-
-Default benchmark query:
-
-```text
-level = ERROR AND latency > 1190
-```
-
-Recent 10M-log benchmark result:
-
-```json
-{
-  "records": 10000000,
-  "query": "level = ERROR AND latency > 1190",
-  "ingestMs": 31214,
-  "indexBuildMs": 49742,
-  "naiveMs": 3696,
-  "indexedThreadedMs": 219,
-  "threadedSpeedupPercent": 94.0747,
-  "matches": 6679
-}
-```
-
-Recent 10M-log segment-pruning benchmark:
-
-```json
-{
-  "records": 10000000,
-  "query": "ts > 1723800000 AND level = ERROR AND latency > 1190",
-  "segmentSize": 1000000,
-  "segments": 10,
-  "searchedSegments": 1,
-  "naiveMs": 3770,
-  "indexedThreadedMs": 86,
-  "segmentedThreadedMs": 37,
-  "segmentedSpeedupPercent": 99.0186,
-  "segmentDeltaPercent": 56.9767,
-  "matches": 65
-}
-```
-
-## Optional Node API
-
-The Node API is a thin wrapper around the C++ binary. It is useful for demos, HTTP querying, ingestion into `data/logs.json`, and optional natural-language query translation.
-
-```powershell
-cd log-engine\api
-npm run dev
-```
-
-Endpoints:
-
-- `GET /health`
-- `POST /ingest`
-- `POST /query`
-- `POST /ask`
-
-Example query:
-
-```powershell
-$body = @{
-  query = "level = ERROR AND latency > 100"
-  page = 1
-  limit = 10
-} | ConvertTo-Json
-
-Invoke-RestMethod -Uri http://localhost:3000/query -Method Post -ContentType "application/json" -Body $body
-```
-
-Natural-language query translation requires `OPENAI_API_KEY`:
-
-```powershell
-$env:OPENAI_API_KEY="your_api_key_here"
-$body = @{
-  question = "show me auth errors with latency above 100ms"
-  execute = $true
-} | ConvertTo-Json
-
-Invoke-RestMethod -Uri http://localhost:3000/ask -Method Post -ContentType "application/json" -Body $body
-```
-
-## Architecture
-
-```mermaid
-flowchart LR
-    FILE["logs.json"] --> PARSER["Parser"]
-    GEN["Synthetic benchmark generator"] --> STORE["LogStorage"]
-    PARSER --> STORE
-    STORE --> IDX["Indexes"]
-    IDX --> SVC["service inverted index"]
-    IDX --> LVL["level inverted index"]
-    IDX --> LAT["latency numeric index"]
-    IDX --> TS["timestamp numeric index"]
-    STORE --> SEG["Segment storage"]
-    SEG --> META["min/max timestamp metadata"]
-    STORE --> EXEC["Query executor"]
-    SVC --> EXEC
-    LVL --> EXEC
-    LAT --> EXEC
-    TS --> EXEC
-    META --> EXEC
-    EXEC --> MT["Multithreaded candidate lookup"]
-    MT --> AGG["Pagination and aggregations"]
-    AGG --> OUT["JSON results"]
-```
+The threaded version loses to the single-threaded one here. It starts new threads for every query, and the lookups are too short to make up for that. A thread pool is on the list.

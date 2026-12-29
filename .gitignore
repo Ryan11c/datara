@@ -1,5 +1,5 @@
-api/node_modules/
-api/server.err.log
-api/server.out.log
-cpp/log_engine
-cpp/log_engine.exe
+build/
+.cache/
+compile_commands.json
+.DS_Store
+data/can/

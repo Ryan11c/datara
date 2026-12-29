@@ -1,10 +1,14 @@
 #pragma once
 
-#include "index.h"
-#include "storage.h"
+#include "datara/index.h"
+#include "datara/storage.h"
 
+#include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
+
+namespace datara {
 
 enum class Operator {
     Equals,
@@ -36,5 +40,10 @@ struct QueryOptions {
 };
 
 std::vector<Condition> parseQuery(const std::string& query);
-QueryResult executeNaive(const LogStorage& storage, const std::vector<Condition>& conditions, const QueryOptions& options = {});
-QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index, const std::vector<Condition>& conditions, const QueryOptions& options = {});
+QueryResult executeNaive(const LogStorage& storage, const std::vector<Condition>& conditions,
+                         const QueryOptions& options = {});
+QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index,
+                           const std::vector<Condition>& conditions,
+                           const QueryOptions& options = {});
+
+}  // namespace datara

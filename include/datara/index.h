@@ -1,10 +1,13 @@
 #pragma once
 
-#include "storage.h"
+#include "datara/storage.h"
 
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
+
+namespace datara {
 
 class LogIndex {
 public:
@@ -23,3 +26,5 @@ private:
     std::vector<std::pair<int, int>> latencyIndex_;
     std::vector<std::pair<long long, int>> tsIndex_;
 };
+
+}  // namespace datara

@@ -1,9 +1,11 @@
-#include "parser.h"
+#include "datara/parser.h"
 
 #include <fstream>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
+
+namespace datara {
 
 namespace {
 std::string readFile(const std::string& path) {
@@ -44,7 +46,8 @@ std::string readString(const std::string& object, const std::string& field) {
     return match[1].str();
 }
 
-std::string readString(const std::string& object, const std::string& field, const std::string& fallback) {
+std::string readString(const std::string& object, const std::string& field,
+                       const std::string& fallback) {
     const std::regex pattern("\"" + field + "\"\\s*:\\s*\"([^\"]*)\"");
     std::smatch match;
     if (!std::regex_search(object, match, pattern)) {
@@ -52,7 +55,7 @@ std::string readString(const std::string& object, const std::string& field, cons
     }
     return match[1].str();
 }
-}
+}  // namespace
 
 std::vector<LogRecord> parseLogsFile(const std::string& path) {
     const std::string contents = readFile(path);
@@ -76,3 +79,5 @@ std::vector<LogRecord> parseLogsFile(const std::string& path) {
 
     return records;
 }
+
+}  // namespace datara
