@@ -2,8 +2,6 @@
 
 Datara started as a log query engine I wrote in C++. I'm now turning it into a flight recorder for vehicle data: something that takes in messages from a lot of sensors at once, writes them to disk without slowing anything down, and can recover the file if it crashes halfway through.
 
-The query engine works. The recorder is what I'm building next.
-
 ## Running it
 
 You'll need CMake 3.24 or newer, Ninja and a C++20 compiler. The first build downloads GoogleTest and Google Benchmark.
