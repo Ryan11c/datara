@@ -6,7 +6,7 @@
 
 namespace datara {
 
-// Generates reproducible records: the same count always gives the same data.
+// Uses a fixed seed, so you get the same logs every run.
 std::vector<LogRecord> generateLogs(int count);
 
 }  // namespace datara

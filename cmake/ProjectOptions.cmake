@@ -1,5 +1,4 @@
-# Applies warnings and sanitizers to one of our own targets.
-# Warnings are PRIVATE so they never leak into third-party code or users of the library.
+# PRIVATE so anyone linking datara doesn't get stuck with our warning flags.
 function(datara_set_options target)
     set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
     target_compile_options(${target} PRIVATE

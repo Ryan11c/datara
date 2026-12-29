@@ -21,7 +21,7 @@ TEST(SegmentTest, SkipsSegmentsOutsideTheTimeRange) {
     EXPECT_EQ(result.records.front().id, 951);
 }
 
-// Known bug: per-segment groups are never merged. Remove DISABLED_ once fixed.
+// Fails right now: we never merge the groups from each segment.
 TEST(SegmentTest, DISABLED_AggregatesAcrossSegments) {
     const auto segments = buildSegments(generateLogs(1'000), 100);
     QueryOptions options;

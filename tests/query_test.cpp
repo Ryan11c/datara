@@ -83,7 +83,7 @@ TEST_F(QueryTest, RejectsConditionWithoutOperator) {
     EXPECT_THROW(parseQuery("service auth"), std::runtime_error);
 }
 
-// Every execution mode must agree. The data is large enough to use the threaded aggregation path.
+// 50k rows because aggregation only goes multithreaded at 10k+ matches.
 TEST(QueryModesTest, NaiveIndexedAndThreadedAgree) {
     LogStorage storage;
     for (auto& record : generateLogs(50'000)) {
@@ -107,7 +107,7 @@ TEST(QueryModesTest, NaiveIndexedAndThreadedAgree) {
               executeNaive(storage, conditions, single).groups);
 }
 
-// Known bugs. Remove the DISABLED_ prefix as you fix each one.
+// These fail right now. Drop DISABLED_ once the bug is fixed.
 TEST(KnownBugs, DISABLED_RejectsTrailingCharactersInNumber) {
     LogStorage storage;
     storage.add({1, 1, "auth", "INFO", 200, 500, ""});

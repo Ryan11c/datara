@@ -9,7 +9,7 @@
 
 namespace datara {
 
-// A block of records with its own index and timestamp range, so queries can skip whole blocks.
+// minTs/maxTs let a query skip the whole segment if it's outside the time range.
 struct Segment {
     LogStorage storage;
     LogIndex index;

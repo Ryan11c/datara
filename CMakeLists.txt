@@ -9,7 +9,6 @@ set(DATARA_SANITIZER "" CACHE STRING "Sanitizers to enable, e.g. 'address,undefi
 find_package(Threads REQUIRED)
 include(cmake/ProjectOptions.cmake)
 
-# Library: all the logic lives here, so the app, tests and benchmarks share it.
 add_library(datara
     src/index.cpp
     src/parser.cpp
@@ -23,7 +22,7 @@ target_compile_features(datara PUBLIC cxx_std_20)
 target_link_libraries(datara PUBLIC Threads::Threads)
 datara_set_options(datara)
 
-# Command-line app. The target is datara_cli; the binary is named datara.
+# "datara" is already taken by the library, so the target needs a different name.
 add_executable(datara_cli apps/main.cpp)
 target_link_libraries(datara_cli PRIVATE datara)
 set_target_properties(datara_cli PROPERTIES OUTPUT_NAME datara)
