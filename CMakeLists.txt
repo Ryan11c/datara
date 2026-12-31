@@ -10,11 +10,13 @@ find_package(Threads REQUIRED)
 include(cmake/ProjectOptions.cmake)
 
 add_library(datara
+    src/can_source.cpp
     src/index.cpp
     src/number.cpp
     src/parser.cpp
     src/query.cpp
     src/segment.cpp
+    src/sequence_checker.cpp
     src/storage.cpp
     src/synthetic.cpp
 )
