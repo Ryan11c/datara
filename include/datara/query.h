@@ -40,6 +40,10 @@ struct QueryOptions {
 };
 
 std::vector<Condition> parseQuery(const std::string& query);
+
+QueryResult materializeResult(const std::vector<LogRecord>& matches, const QueryOptions& options,
+                              long long tookMs);
+
 QueryResult executeNaive(const LogStorage& storage, const std::vector<Condition>& conditions,
                          const QueryOptions& options = {});
 QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index,

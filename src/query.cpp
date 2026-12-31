@@ -1,5 +1,7 @@
 #include "datara/query.h"
 
+#include "datara/number.h"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -51,7 +53,7 @@ bool matches(const LogRecord& record, const Condition& condition) {
         return condition.op == Operator::Equals && record.level == condition.value;
     }
 
-    const long long expected = std::stoll(condition.value);
+    const long long expected = parseInteger(condition.value);
     long long actual = 0;
     if (condition.field == "status") {
         actual = record.status;
@@ -82,12 +84,40 @@ bool matchesAll(const LogRecord& record, const std::vector<Condition>& condition
     return true;
 }
 
-std::vector<int> intersectSorted(const std::vector<int>& left, const std::vector<int>& right) {
-    std::vector<int> output;
+std::vector<size_t> intersectSorted(const std::vector<size_t>& left,
+                                    const std::vector<size_t>& right) {
+    std::vector<size_t> output;
     std::set_intersection(left.begin(), left.end(), right.begin(), right.end(),
                           std::back_inserter(output));
     return output;
 }
+
+std::vector<size_t> indexedRowsForCondition(const LogIndex& index, const Condition& condition,
+                                            bool& canUseIndex) {
+    canUseIndex = true;
+    if (condition.field == "service" && condition.op == Operator::Equals) {
+        return index.serviceEquals(condition.value);
+    }
+    if (condition.field == "level" && condition.op == Operator::Equals) {
+        return index.levelEquals(condition.value);
+    }
+    if (condition.field == "latency" && condition.op == Operator::GreaterThan) {
+        return index.latencyGreaterThan(parseInteger(condition.value));
+    }
+    if (condition.field == "latency" && condition.op == Operator::LessThan) {
+        return index.latencyLessThan(parseInteger(condition.value));
+    }
+    if (condition.field == "ts" && condition.op == Operator::GreaterThan) {
+        return index.tsGreaterThan(parseInteger(condition.value));
+    }
+    if (condition.field == "ts" && condition.op == Operator::LessThan) {
+        return index.tsLessThan(parseInteger(condition.value));
+    }
+
+    canUseIndex = false;
+    return {};
+}
+}  // namespace
 
 QueryResult materializeResult(const std::vector<LogRecord>& matches, const QueryOptions& options,
                               long long tookMs) {
@@ -245,33 +275,6 @@ QueryResult materializeResult(const std::vector<LogRecord>& matches, const Query
     return result;
 }
 
-std::vector<int> indexedIdsForCondition(const LogIndex& index, const Condition& condition,
-                                        bool& canUseIndex) {
-    canUseIndex = true;
-    if (condition.field == "service" && condition.op == Operator::Equals) {
-        return index.serviceEquals(condition.value);
-    }
-    if (condition.field == "level" && condition.op == Operator::Equals) {
-        return index.levelEquals(condition.value);
-    }
-    if (condition.field == "latency" && condition.op == Operator::GreaterThan) {
-        return index.latencyGreaterThan(std::stoi(condition.value));
-    }
-    if (condition.field == "latency" && condition.op == Operator::LessThan) {
-        return index.latencyLessThan(std::stoi(condition.value));
-    }
-    if (condition.field == "ts" && condition.op == Operator::GreaterThan) {
-        return index.tsGreaterThan(std::stoll(condition.value));
-    }
-    if (condition.field == "ts" && condition.op == Operator::LessThan) {
-        return index.tsLessThan(std::stoll(condition.value));
-    }
-
-    canUseIndex = false;
-    return {};
-}
-}  // namespace
-
 std::vector<Condition> parseQuery(const std::string& query) {
     if (trim(query).empty()) {
         return {};
@@ -330,10 +333,10 @@ QueryResult executeNaive(const LogStorage& storage, const std::vector<Condition>
 QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index,
                            const std::vector<Condition>& conditions, const QueryOptions& options) {
     const auto started = std::chrono::steady_clock::now();
-    std::vector<std::vector<int>> indexedCandidates;
+    std::vector<std::vector<size_t>> indexedCandidates;
 
     if (options.useThreads && conditions.size() > 1) {
-        std::vector<std::pair<bool, std::vector<int>>> resolved(conditions.size());
+        std::vector<std::pair<bool, std::vector<size_t>>> resolved(conditions.size());
         std::vector<std::exception_ptr> errors(conditions.size());
         std::vector<std::thread> threads;
         threads.reserve(conditions.size());
@@ -342,8 +345,8 @@ QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index,
             threads.emplace_back([&, i]() {
                 try {
                     bool canUseIndex = false;
-                    auto ids = indexedIdsForCondition(index, conditions[i], canUseIndex);
-                    resolved[i] = std::make_pair(canUseIndex, std::move(ids));
+                    auto rows = indexedRowsForCondition(index, conditions[i], canUseIndex);
+                    resolved[i] = std::make_pair(canUseIndex, std::move(rows));
                 } catch (...) {
                     errors[i] = std::current_exception();
                 }
@@ -368,9 +371,9 @@ QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index,
     } else {
         for (const auto& condition : conditions) {
             bool canUseIndex = false;
-            auto ids = indexedIdsForCondition(index, condition, canUseIndex);
+            auto rows = indexedRowsForCondition(index, condition, canUseIndex);
             if (canUseIndex) {
-                indexedCandidates.push_back(std::move(ids));
+                indexedCandidates.push_back(std::move(rows));
             }
         }
     }
@@ -382,16 +385,16 @@ QueryResult executeIndexed(const LogStorage& storage, const LogIndex& index,
     std::sort(indexedCandidates.begin(), indexedCandidates.end(),
               [](const auto& left, const auto& right) { return left.size() < right.size(); });
 
-    std::vector<int> candidateIds = indexedCandidates.front();
+    std::vector<size_t> candidateRows = indexedCandidates.front();
     for (size_t i = 1; i < indexedCandidates.size(); ++i) {
-        candidateIds = intersectSorted(candidateIds, indexedCandidates[i]);
+        candidateRows = intersectSorted(candidateRows, indexedCandidates[i]);
     }
 
     std::vector<LogRecord> matches;
-    for (int id : candidateIds) {
-        const auto record = storage.byId(id);
-        if (record.has_value() && matchesAll(*record, conditions)) {
-            matches.push_back(*record);
+    for (size_t row : candidateRows) {
+        const auto& record = storage.all()[row];
+        if (matchesAll(record, conditions)) {
+            matches.push_back(record);
         }
     }
 

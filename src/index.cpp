@@ -1,6 +1,7 @@
 #include "datara/index.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
 
 namespace datara {
@@ -11,88 +12,83 @@ void LogIndex::build(const LogStorage& storage) {
     latencyIndex_.clear();
     tsIndex_.clear();
 
-    for (const auto& record : storage.all()) {
-        serviceIndex_[record.service].push_back(record.id);
-        levelIndex_[record.level].push_back(record.id);
-        latencyIndex_.push_back({record.latency, record.id});
-        tsIndex_.push_back({record.ts, record.id});
-    }
-
-    for (auto& entry : serviceIndex_) {
-        std::sort(entry.second.begin(), entry.second.end());
-    }
-
-    for (auto& entry : levelIndex_) {
-        std::sort(entry.second.begin(), entry.second.end());
+    const auto& records = storage.all();
+    for (std::size_t row = 0; row < records.size(); ++row) {
+        const auto& record = records[row];
+        serviceIndex_[record.service].push_back(row);
+        levelIndex_[record.level].push_back(row);
+        latencyIndex_.push_back({record.latency, row});
+        tsIndex_.push_back({record.ts, row});
     }
 
     std::sort(latencyIndex_.begin(), latencyIndex_.end());
     std::sort(tsIndex_.begin(), tsIndex_.end());
 }
 
-std::vector<int> LogIndex::serviceEquals(const std::string& value) const {
+std::vector<std::size_t> LogIndex::serviceEquals(const std::string& value) const {
     const auto found = serviceIndex_.find(value);
-    return found == serviceIndex_.end() ? std::vector<int>{} : found->second;
+    return found == serviceIndex_.end() ? std::vector<std::size_t>{} : found->second;
 }
 
-std::vector<int> LogIndex::levelEquals(const std::string& value) const {
+std::vector<std::size_t> LogIndex::levelEquals(const std::string& value) const {
     const auto found = levelIndex_.find(value);
-    return found == levelIndex_.end() ? std::vector<int>{} : found->second;
+    return found == levelIndex_.end() ? std::vector<std::size_t>{} : found->second;
 }
 
-std::vector<int> LogIndex::latencyGreaterThan(int value) const {
-    const auto first =
-        std::upper_bound(latencyIndex_.begin(), latencyIndex_.end(),
-                         std::pair<int, int>{value, std::numeric_limits<int>::max()});
+std::vector<std::size_t> LogIndex::latencyGreaterThan(long long value) const {
+    const auto first = std::upper_bound(
+        latencyIndex_.begin(), latencyIndex_.end(),
+        std::pair<long long, std::size_t>{value, std::numeric_limits<std::size_t>::max()});
 
-    std::vector<int> ids;
+    std::vector<std::size_t> rows;
     for (auto current = first; current != latencyIndex_.end(); ++current) {
-        ids.push_back(current->second);
+        rows.push_back(current->second);
     }
 
-    std::sort(ids.begin(), ids.end());
-    return ids;
+    std::sort(rows.begin(), rows.end());
+    return rows;
 }
 
-std::vector<int> LogIndex::latencyLessThan(int value) const {
-    const auto last = std::lower_bound(latencyIndex_.begin(), latencyIndex_.end(),
-                                       std::pair<int, int>{value, std::numeric_limits<int>::min()});
+std::vector<std::size_t> LogIndex::latencyLessThan(long long value) const {
+    const auto last = std::lower_bound(
+        latencyIndex_.begin(), latencyIndex_.end(),
+        std::pair<long long, std::size_t>{value, std::numeric_limits<std::size_t>::min()});
 
-    std::vector<int> ids;
+    std::vector<std::size_t> rows;
     for (auto current = latencyIndex_.begin(); current != last; ++current) {
-        ids.push_back(current->second);
+        rows.push_back(current->second);
     }
 
-    std::sort(ids.begin(), ids.end());
-    return ids;
+    std::sort(rows.begin(), rows.end());
+    return rows;
 }
 
-std::vector<int> LogIndex::tsGreaterThan(long long value) const {
-    const auto first =
-        std::upper_bound(tsIndex_.begin(), tsIndex_.end(),
-                         std::pair<long long, int>{value, std::numeric_limits<int>::max()});
+std::vector<std::size_t> LogIndex::tsGreaterThan(long long value) const {
+    const auto first = std::upper_bound(
+        tsIndex_.begin(), tsIndex_.end(),
+        std::pair<long long, std::size_t>{value, std::numeric_limits<std::size_t>::max()});
 
-    std::vector<int> ids;
+    std::vector<std::size_t> rows;
     for (auto current = first; current != tsIndex_.end(); ++current) {
-        ids.push_back(current->second);
+        rows.push_back(current->second);
     }
 
-    std::sort(ids.begin(), ids.end());
-    return ids;
+    std::sort(rows.begin(), rows.end());
+    return rows;
 }
 
-std::vector<int> LogIndex::tsLessThan(long long value) const {
-    const auto last =
-        std::lower_bound(tsIndex_.begin(), tsIndex_.end(),
-                         std::pair<long long, int>{value, std::numeric_limits<int>::min()});
+std::vector<std::size_t> LogIndex::tsLessThan(long long value) const {
+    const auto last = std::lower_bound(
+        tsIndex_.begin(), tsIndex_.end(),
+        std::pair<long long, std::size_t>{value, std::numeric_limits<std::size_t>::min()});
 
-    std::vector<int> ids;
+    std::vector<std::size_t> rows;
     for (auto current = tsIndex_.begin(); current != last; ++current) {
-        ids.push_back(current->second);
+        rows.push_back(current->second);
     }
 
-    std::sort(ids.begin(), ids.end());
-    return ids;
+    std::sort(rows.begin(), rows.end());
+    return rows;
 }
 
 }  // namespace datara

@@ -9,7 +9,7 @@
 
 namespace datara {
 
-// minTs/maxTs let a query skip the whole segment if it's outside the time range.
+// minTs and maxTs let a query skip the whole segment if it's outside the time range
 struct Segment {
     LogStorage storage;
     LogIndex index;

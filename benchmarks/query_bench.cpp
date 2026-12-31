@@ -73,7 +73,7 @@ void BM_QuerySegmented(benchmark::State& state) {
     state.counters["segments_searched"] = searched;
 }
 
-// Need UseRealTime here, otherwise time spent in our own threads doesn't get counted.
+// without UseRealTime the time spent in our own threads doesn't get counted
 constexpr std::int64_t kSmall = 100'000;
 constexpr std::int64_t kLarge = 1'000'000;
 BENCHMARK(BM_IndexBuild)->Arg(kSmall)->Arg(kLarge)->Unit(benchmark::kMillisecond);

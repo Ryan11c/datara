@@ -11,6 +11,7 @@ include(cmake/ProjectOptions.cmake)
 
 add_library(datara
     src/index.cpp
+    src/number.cpp
     src/parser.cpp
     src/query.cpp
     src/segment.cpp
@@ -22,7 +23,7 @@ target_compile_features(datara PUBLIC cxx_std_20)
 target_link_libraries(datara PUBLIC Threads::Threads)
 datara_set_options(datara)
 
-# "datara" is already taken by the library, so the target needs a different name.
+# the library already took the name datara so this target needs a different one
 add_executable(datara_cli apps/main.cpp)
 target_link_libraries(datara_cli PRIVATE datara)
 set_target_properties(datara_cli PROPERTIES OUTPUT_NAME datara)

@@ -6,7 +6,7 @@
 
 namespace datara {
 
-// Uses a fixed seed, so you get the same logs every run.
+// fixed seed so you get the same logs every run
 std::vector<LogRecord> generateLogs(int count);
 
 }  // namespace datara

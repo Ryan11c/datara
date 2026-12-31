@@ -1,9 +1,12 @@
 #include "datara/segment.h"
 
+#include "datara/number.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <exception>
+#include <iterator>
 #include <thread>
 #include <utility>
 
@@ -19,7 +22,7 @@ std::pair<long long, long long> timestampBounds(const std::vector<Condition>& co
             continue;
         }
 
-        const long long value = std::stoll(condition.value);
+        const long long value = parseInteger(condition.value);
         if (condition.op == Operator::GreaterThan) {
             lower = std::max(lower, value);
         } else if (condition.op == Operator::LessThan) {
@@ -84,6 +87,9 @@ QueryResult executeSegmentedIndexed(const std::vector<Segment>& segments,
             try {
                 const Segment& segment = *searchableSegments[i];
                 QueryOptions segmentOptions = options;
+                // paging or grouping per segment gives wrong answers so we do it at the end
+                segmentOptions.page = 1;
+                segmentOptions.aggregate.clear();
                 segmentOptions.limit = std::numeric_limits<int>::max();
                 partials[i] =
                     executeIndexed(segment.storage, segment.index, conditions, segmentOptions);
@@ -92,11 +98,6 @@ QueryResult executeSegmentedIndexed(const std::vector<Segment>& segments,
             }
         });
     }
-
-    QueryResult combined;
-    combined.page = std::max(1, options.page);
-    combined.limit = std::max(1, options.limit);
-    combined.aggregate = options.aggregate;
 
     for (auto& thread : threads) {
         thread.join();
@@ -108,31 +109,16 @@ QueryResult executeSegmentedIndexed(const std::vector<Segment>& segments,
         }
     }
 
+    std::vector<LogRecord> matches;
     for (auto& partial : partials) {
-        combined.total += partial.total;
-        combined.records.insert(combined.records.end(), partial.records.begin(),
-                                partial.records.end());
-    }
-
-    std::sort(combined.records.begin(), combined.records.end(),
-              [](const auto& left, const auto& right) { return left.id < right.id; });
-
-    const size_t start =
-        static_cast<size_t>(combined.page - 1) * static_cast<size_t>(combined.limit);
-    if (start < combined.records.size()) {
-        const size_t end =
-            std::min(combined.records.size(), start + static_cast<size_t>(combined.limit));
-        const auto first = combined.records.begin();
-        combined.records = std::vector<LogRecord>(first + static_cast<std::ptrdiff_t>(start),
-                                                  first + static_cast<std::ptrdiff_t>(end));
-    } else {
-        combined.records.clear();
+        matches.insert(matches.end(), std::make_move_iterator(partial.records.begin()),
+                       std::make_move_iterator(partial.records.end()));
     }
 
     const auto ended = std::chrono::steady_clock::now();
-    combined.tookMs =
-        std::chrono::duration_cast<std::chrono::milliseconds>(ended - started).count();
-    return combined;
+    return materializeResult(
+        matches, options,
+        std::chrono::duration_cast<std::chrono::milliseconds>(ended - started).count());
 }
 
 }  // namespace datara

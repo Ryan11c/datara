@@ -83,7 +83,7 @@ TEST_F(QueryTest, RejectsConditionWithoutOperator) {
     EXPECT_THROW(parseQuery("service auth"), std::runtime_error);
 }
 
-// 50k rows because aggregation only goes multithreaded at 10k+ matches.
+// 50k rows because aggregation only uses threads at 10k+ matches
 TEST(QueryModesTest, NaiveIndexedAndThreadedAgree) {
     LogStorage storage;
     for (auto& record : generateLogs(50'000)) {
@@ -107,14 +107,35 @@ TEST(QueryModesTest, NaiveIndexedAndThreadedAgree) {
               executeNaive(storage, conditions, single).groups);
 }
 
-// These fail right now. Drop DISABLED_ once the bug is fixed.
-TEST(KnownBugs, DISABLED_RejectsTrailingCharactersInNumber) {
+TEST(QueryNumbers, RejectsInvalidNumbers) {
     LogStorage storage;
     storage.add({1, 1, "auth", "INFO", 200, 500, ""});
-    EXPECT_THROW(executeNaive(storage, parseQuery("latency > 100abc")), std::runtime_error);
+    LogIndex index;
+    index.build(storage);
+
+    for (const std::string value : {"100abc", "abc", "", "1.5", "99999999999999999999"}) {
+        SCOPED_TRACE(value);
+        const auto conditions = parseQuery("latency > " + value);
+        EXPECT_THROW(executeNaive(storage, conditions), std::runtime_error);
+        EXPECT_THROW(executeIndexed(storage, index, conditions), std::runtime_error);
+    }
 }
 
-TEST(KnownBugs, DISABLED_DuplicateIdsKeepBothRecords) {
+TEST(QueryNumbers, AcceptsNegativeAndLargeNumbers) {
+    LogStorage storage;
+    storage.add({1, 1, "auth", "INFO", 200, 500, ""});
+    LogIndex index;
+    index.build(storage);
+
+    for (const std::string query : {"latency > -1", "latency < 3000000000"}) {
+        SCOPED_TRACE(query);
+        const auto conditions = parseQuery(query);
+        EXPECT_THAT(ids(executeNaive(storage, conditions)), ElementsAre(1));
+        EXPECT_THAT(ids(executeIndexed(storage, index, conditions)), ElementsAre(1));
+    }
+}
+
+TEST(QueryModesTest, DuplicateIdsKeepBothRecords) {
     LogStorage storage;
     storage.add({1, 10, "auth", "INFO", 200, 5, ""});
     storage.add({1, 20, "auth", "INFO", 200, 6, ""});
@@ -122,7 +143,8 @@ TEST(KnownBugs, DISABLED_DuplicateIdsKeepBothRecords) {
     index.build(storage);
     const auto result = executeIndexed(storage, index, parseQuery("service = auth"));
     ASSERT_EQ(result.records.size(), 2u);
-    EXPECT_NE(result.records[0].ts, result.records[1].ts);
+    EXPECT_EQ(result.records[0].ts, 10);
+    EXPECT_EQ(result.records[1].ts, 20);
 }
 
 }  // namespace
